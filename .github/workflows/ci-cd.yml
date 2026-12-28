@@ -1,0 +1,51 @@
+name: PrintDesk CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate PrintDesk V1
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run unit tests
+        run: node --test tests/logic.test.js
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check site/logic.js
+          node --check site/app.js
+
+      - name: HTTP smoke test
+        run: |
+          python3 -m http.server 8081 --bind 127.0.0.1 --directory site &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in 1 2 3 4 5; do
+            if curl -fsS http://127.0.0.1:8081/ >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          for file in index.html app.js logic.js style.css health.json version.json; do
+            curl -fsS "http://127.0.0.1:8081/$file" -o /dev/null
+          done
