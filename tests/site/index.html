@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>PrintDesk | Printing Management System</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <header>
+        <h1>PrintDesk</h1>
+        <p>Campus Printing Management System</p>
+        <span>Azure DevOps Capstone Project</span>
+    </header>
+
+    <main>
+
+        <!-- Dashboard Section -->
+
+        <section class="dashboard">
+
+            <div class="card">
+                <h3>Total Print Jobs</h3>
+                <h2 id="total">0</h2>
+            </div>
+
+            <div class="card">
+                <h3>Pending Jobs</h3>
+                <h2 id="pending">0</h2>
+            </div>
+
+            <div class="card">
+                <h3>Completed Jobs</h3>
+                <h2 id="completed">0</h2>
+            </div>
+
+            <div class="card">
+                <h3>Total Pages</h3>
+                <h2 id="pages">0</h2>
+            </div>
+
+        </section>
+
+
+        <!-- Register Print Job -->
+
+        <section class="form-section">
+
+            <h2>Register New Print Job</h2>
+
+            <form id="job-form">
+
+                <label for="job">Print Job ID</label>
+
+                <input
+                    type="text"
+                    id="job"
+                    placeholder="Example: PD-101"
+                    pattern="PD-[0-9]{3,6}"
+                    title="Enter PD- followed by 3 to 6 digits"
+                    required
+                >
+
+
+                <label for="category">
+                    Document Category
+                </label>
+
+                <select id="category" required>
+
+                    <option value="">
+                        Select Document Category
+                    </option>
+
+                </select>
+
+
+                <label for="pages-input">
+                    Number of Pages
+                </label>
+
+                <input
+                    type="number"
+                    id="pages-input"
+                    min="1"
+                    max="500"
+                    step="1"
+                    placeholder="Enter pages (1-500)"
+                    required
+                >
+
+
+                <button type="submit">
+                    Register Print Job
+                </button>
+
+            </form>
+
+            <p id="message" role="status" aria-live="polite"></p>
+
+        </section>
+
+
+        <!-- Print Job Records -->
+
+        <section class="jobs-section">
+
+            <h2>Print Job Records</h2>
+
+            <label for="filter">
+                Filter Jobs
+            </label>
+
+            <select id="filter">
+
+                <option value="all">All Jobs</option>
+                <option value="pending">Pending Jobs</option>
+                <option value="completed">Completed Jobs</option>
+
+            </select>
+
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th>Job ID</th>
+                            <th>Pages</th>
+                            <th>Created At</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="records">
+                    </tbody>
+
+                </table>
+
+                <p id="empty" hidden>
+                    No print jobs found.
+                </p>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- Footer -->
+
+    <footer>
+
+        <p>
+            PrintDesk | Azure End-to-End Capstone
+        </p>
+
+        <p>
+            Application Version:
+            <span id="version">Loading...</span>
+        </p>
+
+    </footer>
+
+
+    <!-- JavaScript Files -->
+
+    <script src="logic.js"></script>
+    <script src="app.js"></script>
+
+</body>
+</html>
