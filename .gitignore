@@ -1,0 +1,33 @@
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl.backup
+
+# SSH keys and credentials
+*.pem
+*.key
+id_rsa
+id_ed25519
+.env
+.env.*
+
+# Ansible local inventory
+ansible/inventory.ini
+
+# Backup files
+*.backup
+*.bak
+
+# Test output
+test-results.txt
+
+# Node dependencies
+node_modules/
+
+# Python cache
+__pycache__/
+*.pyc
