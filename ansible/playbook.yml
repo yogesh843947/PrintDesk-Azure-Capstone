@@ -118,6 +118,15 @@
         group: root
         mode: "0755"
 
+    - name: Deploy PrintDesk application files
+      ansible.builtin.copy:
+        src: ../site/
+        dest: "{{ printdesk_root }}/"
+        owner: root
+        group: root
+        mode: preserve
+      notify: Reload Nginx
+
     # ==========================================
     # 5. NGINX CONFIGURATION
     # ==========================================
