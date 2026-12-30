@@ -90,6 +90,21 @@
                 >
 
 
+
+                <label for="print-mode">
+                    Printing Mode
+                </label>
+
+                <select id="print-mode" required>
+                    <option value="">Select Printing Mode</option>
+                    <option value="Monochrome">Monochrome - INR 2/page</option>
+                    <option value="Colour">Colour - INR 8/page</option>
+                </select>
+
+                <p id="price-preview" role="status" aria-live="polite">
+                    Estimated Charge: INR 0
+                </p>
+
                 <button type="submit">
                     Register Print Job
                 </button>
@@ -138,6 +153,8 @@
                             <th>Job ID</th>
                             <th>Document Category</th>
                             <th>Pages</th>
+                            <th>Print Mode</th>
+                            <th>Estimated Charge</th>
                             <th>Status</th>
                             <th>Action</th>
                         </tr>
