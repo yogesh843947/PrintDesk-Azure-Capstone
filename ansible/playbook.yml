@@ -1,0 +1,358 @@
+---
+- name: Configure PrintDesk Azure VM
+  hosts: printdesk
+  become: true
+
+  vars:
+    printdesk_root: /var/www/printdesk
+
+  tasks:
+
+    # ==========================================
+    # 1. SYSTEM PACKAGES
+    # ==========================================
+
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install system dependencies
+      ansible.builtin.apt:
+        name:
+          - nginx
+          - unzip
+          - curl
+          - ca-certificates
+          - gnupg
+          - apt-transport-https
+          - software-properties-common
+          - prometheus
+          - prometheus-node-exporter
+          - prometheus-blackbox-exporter
+        state: present
+
+    # ==========================================
+    # 2. GRAFANA OSS INSTALLATION
+    # ==========================================
+
+    - name: Download Grafana signing key
+      ansible.builtin.get_url:
+        url: https://apt.grafana.com/gpg.key
+        dest: /tmp/grafana-gpg.key
+        mode: "0644"
+
+    - name: Install Grafana signing key
+      ansible.builtin.command:
+        cmd: >
+          gpg --dearmor --yes
+          -o /usr/share/keyrings/grafana.gpg
+          /tmp/grafana-gpg.key
+        creates: /usr/share/keyrings/grafana.gpg
+
+    - name: Add Grafana repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/usr/share/keyrings/grafana.gpg]
+          https://apt.grafana.com stable main
+        filename: grafana
+        state: present
+
+    - name: Install Grafana OSS
+      ansible.builtin.apt:
+        name: grafana
+        state: present
+        update_cache: true
+
+    - name: Configure Grafana localhost listener
+      ansible.builtin.ini_file:
+        path: /etc/grafana/grafana.ini
+        section: server
+        option: http_addr
+        value: "127.0.0.1"
+        mode: "0644"
+      notify: Restart Grafana
+
+    # ==========================================
+    # 3. AZURE CLI INSTALLATION
+    # ==========================================
+
+    - name: Download Microsoft signing key
+      ansible.builtin.get_url:
+        url: https://packages.microsoft.com/keys/microsoft.asc
+        dest: /tmp/microsoft.asc
+        mode: "0644"
+
+    - name: Install Microsoft signing key
+      ansible.builtin.command:
+        cmd: >
+          gpg --dearmor --yes
+          -o /usr/share/keyrings/microsoft.gpg
+          /tmp/microsoft.asc
+        creates: /usr/share/keyrings/microsoft.gpg
+
+    - name: Add Azure CLI repository
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft.gpg]
+          https://packages.microsoft.com/repos/azure-cli/
+          jammy main
+        filename: azure-cli
+        state: present
+
+    - name: Install Azure CLI
+      ansible.builtin.apt:
+        name: azure-cli
+        state: present
+        update_cache: true
+
+    # ==========================================
+    # 4. PRINTDESK APPLICATION DIRECTORY
+    # ==========================================
+
+    - name: Create PrintDesk application directory
+      ansible.builtin.file:
+        path: "{{ printdesk_root }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # ==========================================
+    # 5. NGINX CONFIGURATION
+    # ==========================================
+
+    - name: Configure PrintDesk Nginx site
+      ansible.builtin.template:
+        src: templates/printdesk-nginx.conf.j2
+        dest: /etc/nginx/sites-available/printdesk
+        mode: "0644"
+      notify: Reload Nginx
+
+    - name: Enable PrintDesk site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/printdesk
+        dest: /etc/nginx/sites-enabled/printdesk
+        state: link
+      notify: Reload Nginx
+
+    - name: Disable default Nginx site
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+      notify: Reload Nginx
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command:
+        cmd: nginx -t
+      changed_when: false
+
+    # ==========================================
+    # 6. PROMETHEUS CONFIGURATION
+    # ==========================================
+
+    - name: Copy Prometheus configuration
+      ansible.builtin.copy:
+        src: ../monitoring/prometheus.yml
+        dest: /etc/prometheus/prometheus.yml
+        mode: "0644"
+      notify: Restart Prometheus
+
+    - name: Copy Prometheus alert rules
+      ansible.builtin.copy:
+        src: ../monitoring/alerts.yml
+        dest: /etc/prometheus/alerts.yml
+        mode: "0644"
+      notify: Restart Prometheus
+
+    - name: Validate Prometheus configuration
+      ansible.builtin.command:
+        cmd: promtool check config /etc/prometheus/prometheus.yml
+      changed_when: false
+
+    # ==========================================
+    # 7. PROMETHEUS LOCALHOST RESTRICTION
+    # ==========================================
+
+    - name: Restrict Prometheus to localhost
+      ansible.builtin.copy:
+        dest: /etc/default/prometheus
+        content: |
+          ARGS="--web.listen-address=127.0.0.1:9090 --config.file=/etc/prometheus/prometheus.yml"
+        mode: "0644"
+      notify: Restart Prometheus
+
+    # ==========================================
+    # 8. NODE EXPORTER LOCALHOST RESTRICTION
+    # ==========================================
+
+    - name: Restrict Node Exporter to localhost
+      ansible.builtin.copy:
+        dest: /etc/default/prometheus-node-exporter
+        content: |
+          ARGS="--web.listen-address=127.0.0.1:9100"
+        mode: "0644"
+      notify: Restart Node Exporter
+
+    # ==========================================
+    # 9. BLACKBOX EXPORTER CONFIGURATION
+    # ==========================================
+
+    - name: Restrict Blackbox Exporter to localhost
+      ansible.builtin.copy:
+        dest: /etc/default/prometheus-blackbox-exporter
+        content: |
+          ARGS="--web.listen-address=127.0.0.1:9115 --config.file=/etc/prometheus/blackbox.yml"
+        mode: "0644"
+      notify: Restart Blackbox Exporter
+
+    - name: Configure Blackbox HTTP probe
+      ansible.builtin.copy:
+        dest: /etc/prometheus/blackbox.yml
+        mode: "0644"
+        content: |
+          modules:
+            http_2xx:
+              prober: http
+              timeout: 5s
+              http:
+                valid_status_codes: [200]
+                preferred_ip_protocol: ip4
+      notify: Restart Blackbox Exporter
+
+    # ==========================================
+    # 10. GRAFANA DIRECTORIES
+    # ==========================================
+
+    - name: Create Grafana dashboard directory
+      ansible.builtin.file:
+        path: /var/lib/grafana/dashboards
+        state: directory
+        owner: grafana
+        group: grafana
+        mode: "0755"
+
+    - name: Create Grafana provisioning directories
+      ansible.builtin.file:
+        path: "/etc/grafana/provisioning/{{ item }}"
+        state: directory
+        owner: root
+        group: grafana
+        mode: "0755"
+      loop:
+        - datasources
+        - dashboards
+
+    # ==========================================
+    # 11. GRAFANA DATASOURCE
+    # ==========================================
+
+    - name: Copy Grafana Prometheus datasource
+      ansible.builtin.copy:
+        src: ../monitoring/grafana/provisioning/datasources/prometheus.yml
+        dest: /etc/grafana/provisioning/datasources/prometheus.yml
+        owner: root
+        group: grafana
+        mode: "0644"
+      notify: Restart Grafana
+
+    # ==========================================
+    # 12. GRAFANA DASHBOARD PROVISIONING
+    # ==========================================
+
+    - name: Copy Grafana dashboard provisioning
+      ansible.builtin.copy:
+        src: ../monitoring/grafana/provisioning/dashboards/dashboards.yml
+        dest: /etc/grafana/provisioning/dashboards/dashboards.yml
+        owner: root
+        group: grafana
+        mode: "0644"
+      notify: Restart Grafana
+
+    - name: Copy PrintDesk monitoring dashboard
+      ansible.builtin.copy:
+        src: ../monitoring/grafana/dashboards/printdesk-dashboard.json
+        dest: /var/lib/grafana/dashboards/printdesk-dashboard.json
+        owner: grafana
+        group: grafana
+        mode: "0644"
+      notify: Restart Grafana
+
+    # ==========================================
+    # 13. ENABLE SERVICES
+    # ==========================================
+
+    - name: Enable Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+    - name: Enable Prometheus
+      ansible.builtin.systemd:
+        name: prometheus
+        enabled: true
+        state: started
+
+    - name: Enable Node Exporter
+      ansible.builtin.systemd:
+        name: prometheus-node-exporter
+        enabled: true
+        state: started
+
+    - name: Enable Blackbox Exporter
+      ansible.builtin.systemd:
+        name: prometheus-blackbox-exporter
+        enabled: true
+        state: started
+
+    - name: Enable Grafana
+      ansible.builtin.systemd:
+        name: grafana-server
+        enabled: true
+        state: started
+
+    # ==========================================
+    # 14. DOCUMENT INSTALLED VERSIONS
+    # ==========================================
+
+    - name: Get Azure CLI version
+      ansible.builtin.command:
+        cmd: az version --output json
+      register: azure_cli_version
+      changed_when: false
+
+    - name: Display Azure CLI version
+      ansible.builtin.debug:
+        msg: "{{ (azure_cli_version.stdout | from_json)['azure-cli'] }}"
+
+  # ==========================================
+  # 15. HANDLERS
+  # ==========================================
+
+  handlers:
+
+    - name: Reload Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded
+
+    - name: Restart Prometheus
+      ansible.builtin.systemd:
+        name: prometheus
+        state: restarted
+
+    - name: Restart Node Exporter
+      ansible.builtin.systemd:
+        name: prometheus-node-exporter
+        state: restarted
+
+    - name: Restart Blackbox Exporter
+      ansible.builtin.systemd:
+        name: prometheus-blackbox-exporter
+        state: restarted
+
+    - name: Restart Grafana
+      ansible.builtin.systemd:
+        name: grafana-server
+        state: restarted

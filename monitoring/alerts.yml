@@ -1,0 +1,30 @@
+groups:
+  - name: printdesk-alerts
+    rules:
+
+      - alert: PrintDeskApplicationDown
+        expr: probe_success{job="printdesk-blackbox"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PrintDesk application is down"
+          description: "HTTP probe has failed for 1 minute."
+
+      - alert: PrintDeskHighLatency
+        expr: probe_duration_seconds{job="printdesk-blackbox"} > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PrintDesk response time is high"
+          description: "HTTP probe duration exceeded 500 milliseconds."
+
+      - alert: PrintDeskMonitoringUnavailable
+        expr: absent(probe_success{job="printdesk-blackbox"})
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PrintDesk probe metrics are missing"
+          description: "No application probe metrics have been received."
